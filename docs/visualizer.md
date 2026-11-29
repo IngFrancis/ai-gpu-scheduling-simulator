@@ -72,17 +72,17 @@ Key metrics:
 
 - Jobs move from queue → GPU
 - GPU bars update in real time
-- Smooth transitions when switching modes
+- Smooth transitions as jobs start, progress and finish
 
 ---
 
 ## Key Interaction
 
-Switching from FIFO → Optimized should:
+FIFO and Optimized run side by side on the same job stream, so the viewer can see:
 
-- Repack jobs instantly
-- Increase GPU utilization visually
-- Reduce queue size
+- Optimized packing several jobs per GPU while FIFO leaves capacity idle (hatched red)
+- FIFO's queue growing while Optimized's stays short
+- Any single job (hover it) still waiting in FIFO after it already finished in Optimized
 
 ---
 

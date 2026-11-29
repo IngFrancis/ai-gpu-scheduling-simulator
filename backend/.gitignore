@@ -1,4 +1,6 @@
 .myvenv
 /myvenv
+.venv
 __pycache__
-*.pyc   
+*.pyc
+.pytest_cache

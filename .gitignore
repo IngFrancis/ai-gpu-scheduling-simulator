@@ -22,3 +22,7 @@ frontend/out/
 frontend/next-env.d.ts
 *.tsbuildinfo
 .env.local
+
+# Local Python environment
+backend/.venv/
+.pytest_cache/
