@@ -16,3 +16,9 @@ node_modules/
 # OS files
 .DS_Store
 Thumbs.db
+
+# Generated frontend files
+frontend/out/
+frontend/next-env.d.ts
+*.tsbuildinfo
+.env.local

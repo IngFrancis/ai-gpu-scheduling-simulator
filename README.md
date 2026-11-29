@@ -109,3 +109,38 @@ NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8000
 ## License
 
 Currently unlicensed. All rights reserved.
+
+
+## GitHub Pages deployment
+
+The dashboard runs a self-contained browser simulation by default, so the public
+GitHub Pages site needs no Python server. Each visitor has a separate session.
+Refreshing the page resets that session; browser background-tab throttling can
+slow simulated time. Metrics use simulated seconds. The original Python backend
+remains available for local development or a separately hosted shared simulation.
+
+The browser engine follows the same workload rules and schedulers: four GPUs,
+16 GB memory per GPU, a queue of up to ten jobs, one generated job per tick, FIFO
+allocation to empty GPUs, and greedy packing in optimized mode. Generated Jobs
+counts actual jobs created. The optimized scheduler is a heuristic, not a trained
+AI model.
+
+### Publish
+
+1. In repository **Settings → Pages**, select **GitHub Actions** as the source.
+2. Push changes to `main`. The workflow in `.github/workflows/pages.yml` tests,
+   builds, and deploys `frontend/out` automatically.
+3. Open the deployment URL shown in the workflow's `github-pages` environment.
+
+To build the GitHub Pages export locally (Node.js 24):
+
+```bash
+cd frontend
+npm ci
+npm test
+NEXT_PUBLIC_BASE_PATH=/ai-gpu-scheduling-simulator npm run build
+```
+
+For local browser simulation, run `npm run dev` with no API environment variable.
+To use the original Python backend, set `NEXT_PUBLIC_API_BASE_URL` to its reachable
+URL before starting or building the frontend. This value is embedded at build time.
