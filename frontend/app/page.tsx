@@ -69,7 +69,7 @@ export default function Home() {
         setError(null);
       } catch {
         if (mounted) {
-          setError("Cannot reach backend at http://127.0.0.1:8000");
+          setError("Unable to load the simulation. Please try refreshing the page.");
         }
       } finally {
         if (mounted) {
@@ -135,6 +135,12 @@ export default function Home() {
       </header>
 
       {error ? <p className="error-banner">{error}</p> : null}
+
+      <p className="muted">
+        {process.env.NEXT_PUBLIC_API_BASE_URL
+          ? "Connected to simulation server."
+          : "Runs in your browser. Each visitor has an independent simulation; refreshing starts over."}
+      </p>
 
       <section className="panels">
         <Queue jobs={state.queue} loading={loading} />
