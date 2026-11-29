@@ -1,39 +1,29 @@
+import os
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+
+from app.routes.state import router
 from app.simulation.engine import SimulationEngine
 
-app = FastAPI()
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    seed = os.getenv("SIM_SEED")
+    app.state.engine = SimulationEngine(seed=int(seed) if seed else None)
+    app.state.engine.start()
+    yield
+    app.state.engine.stop()
+
+
+app = FastAPI(title="GPU Scheduling Simulator", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=os.getenv("CORS_ORIGINS", "*").split(","),
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-engine = SimulationEngine()
-engine.start()
-
-
-@app.get("/state")
-def get_state():
-    return engine.get_state()
-
-
-@app.post("/mode/{mode}")
-def set_mode(mode: str):
-    if mode not in ["fifo", "smart"]:
-        return {"error": "invalid mode"}
-
-    engine.set_mode(mode)
-    return {"message": f"mode set to {mode}"}
-
-
-@app.post("/reset")
-def reset():
-    global engine
-    engine.stop()
-    engine = SimulationEngine()
-    engine.start()
-    return {"message": "simulation reset"}
+app.include_router(router)

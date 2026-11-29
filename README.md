@@ -1,146 +1,202 @@
 # AI-Driven GPU Scheduling Simulator
 
-GPU scheduling simulator for multi-tenant ML workloads, with a live dashboard for queue state, GPU packing, and runtime metrics.
+A real-time simulator that compares GPU scheduling policies for shared machine-learning clusters. One stream of jobs is sent to two identical 4-GPU clusters at the same time: one uses a first-in-first-out baseline, the other uses a packing scheduler. A live dashboard shows how each one places jobs, how long jobs wait, and how much GPU capacity goes unused.
 
-## Overview
+![Dashboard comparing FIFO and Optimized scheduling side by side](docs/images/dashboard-light.png)
 
-The system models a shared GPU cluster where jobs have variable GPU demand, memory usage, and duration. It supports multiple schedulers and exposes live state to a web UI.
+## Why it matters
 
-Primary goal: compare baseline scheduling (`fifo`) against an optimized packing strategy (`smart`) and observe utilization and throughput differences in real time.
+GPUs are the most expensive resource in an ML platform, yet many shared clusters give every job a whole GPU. A small inference job that needs 15% of a GPU still blocks all of it, and the queue grows while most of the hardware sits idle. This project makes that waste visible and measures how much a better scheduler recovers.
 
-## Core Capabilities
+## Results
 
-- Real-time job generation and queue simulation
-- Scheduler mode switching (`fifo` / `smart`)
-- GPU allocation visualization with packed job segments
-- Live metrics:
-  - GPU utilization
-  - average wait time
-  - throughput
-  - completed jobs
-  - total generated jobs
-- Simulation reset from the dashboard
+Averages over 10 random seeds, 30 simulated minutes each, 4 GPUs per cluster:
 
-## Technology
+| Arrival load | Policy | Avg GPU utilization | Avg wait | Throughput | Jobs waiting at end |
+|---|---|---:|---:|---:|---:|
+| Light | FIFO | 34% | 12 s | 5.8 jobs/min | 1 |
+| | Optimized | 35% | 0.5 s | 5.8 jobs/min | 0 |
+| Normal | FIFO | 44% | 4 min 29 s | 7.1 jobs/min | 88 |
+| | Optimized | **60%** | **7 s** | **10.0 jobs/min** | **2** |
+| Heavy | FIFO | 44% | 7 min 16 s | 7.2 jobs/min | 211 |
+| | Optimized | **79%** | **55 s** | **13.4 jobs/min** | **21** |
 
-- Frontend: Next.js, TypeScript
-- Backend: FastAPI
-- Simulation engine: Python
+Under light load both policies keep up. As demand rises, FIFO's throughput stays flat around 7 jobs/min while its queue grows without limit. The packing scheduler nearly doubles throughput and keeps waits short on the same hardware.
 
-## Repository Layout
+## Features
 
-```text
-gpu-scheduler-sim/
-├── backend/
-│   ├── app/
-│   │   ├── main.py
-│   │   ├── scheduler/
-│   │   ├── simulation/
-│   │   ├── metrics/
-│   │   └── utils/
-│   └── requirements.txt
-├── frontend/
-│   ├── app/
-│   ├── components/
-│   ├── lib/
-│   └── styles/
-└── docs/
-```
+- **Fair, side-by-side comparison.** Both clusters receive the identical job stream (same IDs, sizes and arrival times), so every difference comes from the scheduling policy.
+- **Live GPU view.** Each GPU shows its running jobs as blocks sized by compute share, plus memory use and job progress. Capacity left idle while jobs are waiting is highlighted.
+- **Waiting queue.** Shows every queued job and how long it has waited.
+- **Cross-cluster tracking.** Hover any job to see where it is in both clusters: running, waiting, or finished.
+- **Headline metrics and trends.** Utilization, wait time, throughput and backlog, with deltas and 3-minute trend charts.
+- **Playback controls.** Pause, step one second at a time, change speed (0.5× to 8×) and arrival load (light, normal, heavy), or reset.
+- **Reproducible runs.** Every run has a seed, so a demo can be replayed exactly.
+- **Light and dark themes.** Follows the operating-system setting.
 
-## Execution Model
+## Scheduling policies
 
-1. Jobs are generated with randomized resource requirements.
-2. Jobs are queued until schedulable on available GPUs.
-3. The selected scheduler assigns jobs to GPUs.
-4. The simulation advances in 1-second ticks.
-5. Metrics are recalculated from current state.
-6. Frontend polls backend and renders updates continuously.
+### FIFO (baseline)
 
-## Getting Started
+Each job gets a whole GPU, and jobs start strictly in arrival order. This is simple and predictable, but small jobs waste most of their GPU, and one large job at the head of the queue blocks everything behind it.
 
-### Backend
+### Optimized
 
-Run from `backend/`:
+Jobs share GPUs whenever both compute and memory fit:
+
+1. **Best fit.** Each job is placed on the GPU it fills most tightly, which keeps large gaps open for large jobs.
+2. **Largest first.** Larger jobs are placed before smaller ones so they are not crowded out.
+3. **Aging with backfill.** A job that has waited 30 seconds or more moves to the front. If it still cannot fit, the GPU that will free up soonest is reserved for it, and only jobs that finish before then may use that GPU. This prevents large jobs from being starved.
+
+## How the simulation works
+
+- Time advances in ticks; one tick is one simulated second. Playback speed changes how fast ticks happen, not the results.
+- Jobs arrive randomly (a Poisson process) in three types: small inference, medium training and large fine-tuning jobs, each with its own range of GPU share, memory and duration.
+- Each tick, running jobs progress and finished jobs release their GPU share; new arrivals are copied to both clusters, and each scheduler places waiting jobs.
+- Wait time counts jobs still in the queue, so a growing backlog is never hidden from the average.
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| Simulation and API | Python 3.10+, FastAPI, Pydantic |
+| Dashboard | Next.js 15, React 19, TypeScript |
+| Tests | pytest |
+
+## Getting started
+
+### Prerequisites
+
+- Python 3.10 or newer
+- Node.js 20 or newer
+
+### 1. Start the backend
 
 ```bash
+cd backend
 python -m venv .venv
-.venv\Scripts\activate
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 uvicorn app.main:app --reload
 ```
 
-Backend URL: `http://127.0.0.1:8000`
+The API runs at `http://127.0.0.1:8000`.
 
-### Frontend
-
-Run from `frontend/`:
+### 2. Start the dashboard
 
 ```bash
+cd frontend
 npm install
 npm run dev
 ```
 
-Frontend URL: `http://localhost:3000`
+Open `http://localhost:3000`.
 
-Optional frontend environment override (`frontend/.env.local`):
+### Configuration
 
-```bash
-NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8000
-```
+| Variable | Where | Purpose | Default |
+|---|---|---|---|
+| `SIM_SEED` | backend | Fixed seed for a reproducible run | random |
+| `CORS_ORIGINS` | backend | Comma-separated allowed origins | `*` |
+| `NEXT_PUBLIC_API_BASE_URL` | frontend (`.env.local`) | Backend URL | `http://127.0.0.1:8000` |
+
+### Running a demo
+
+1. Start the backend with a fixed seed, for example `SIM_SEED=42 uvicorn app.main:app`.
+2. In the dashboard, set **Arrival load** to **Heavy** and **Speed** to **8×**.
+3. After about a minute, FIFO's queue is growing and its GPUs show large idle areas, while Optimized runs several jobs per GPU with a short queue. Hover a job to compare its status in both clusters.
 
 ## API
 
-- `GET /state` — returns queue, GPU state, metrics, and current mode
-- `POST /mode/{mode}` — sets scheduler mode (`fifo` or `smart`)
-- `POST /reset` — resets and restarts simulation state
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/state` | Current tick, seed and playback settings, plus each cluster's GPUs, queue, metrics and history |
+| `POST` | `/control` | Update playback: `{"paused": bool, "speed": 0.5 \| 1 \| 2 \| 4 \| 8, "load": "light" \| "normal" \| "heavy"}` (all fields optional) |
+| `POST` | `/step` | Advance one tick, useful while paused |
+| `POST` | `/reset` | Restart both clusters: `{"seed": int}` (optional) |
+| `GET` | `/health` | Health check |
 
-## Scheduler Modes
+## Metrics
 
-- `fifo`: assigns at most one queued job to each empty GPU
-- `smart`: greedily packs all jobs that fit into each GPU
+| Metric | Definition |
+|---|---|
+| Avg GPU utilization | Share of total GPU compute allocated to jobs, averaged over the run |
+| Avg wait time | Time from submission to start, including jobs still waiting |
+| Throughput | Completed jobs per simulated minute |
+| Idle while jobs wait | GPU compute left unused while the queue is not empty |
+
+## Testing
+
+```bash
+cd backend
+pip install -r requirements-dev.txt
+python -m pytest
+```
+
+The tests cover both schedulers, capacity limits, starvation prevention, metric definitions, reproducibility and the API.
+
+## Project structure
+
+```text
+.
+├── backend/
+│   ├── app/
+│   │   ├── main.py            # FastAPI app and simulation lifecycle
+│   │   ├── routes/            # HTTP endpoints
+│   │   ├── scheduler/         # FIFO and Optimized policies
+│   │   ├── simulation/        # Engine, clusters, GPUs and jobs
+│   │   └── metrics/           # Metric calculations
+│   └── tests/
+├── frontend/
+│   ├── app/                   # Dashboard page and layout
+│   ├── components/            # UI components and charts
+│   ├── lib/                   # API client, types and formatting
+│   └── styles/
+└── docs/                      # Architecture notes and screenshots
+```
+
+## Dark theme
+
+![Dashboard in dark theme](docs/images/dashboard-dark.png)
 
 ## Roadmap
 
-- Side-by-side parallel mode comparison
-- AI-assisted scheduling policies
-- Fairness and tenant-level policy controls
-- Kubernetes-oriented deployment support
+- Learned (AI-driven) scheduling policies trained on simulated workloads
+- Per-tenant fairness and quota controls
+- Job preemption and priority classes
+- Kubernetes-oriented deployment
 
 ## License
 
-Currently unlicensed. All rights reserved.
+All rights reserved. No license has been granted for reuse or distribution.
 
 
-## GitHub Pages deployment
+## Francis Adom review branch
 
-The dashboard runs a self-contained browser simulation by default, so the public
-GitHub Pages site needs no Python server. Each visitor has a separate session.
-Refreshing the page resets that session; browser background-tab throttling can
-slow simulated time. Metrics use simulated seconds. The original Python backend
-remains available for local development or a separately hosted shared simulation.
+This branch merges the side-by-side simulator from
+[CephasTechOrg/AI-Driven-GPU-Scheduling-Simulator](https://github.com/CephasTechOrg/AI-Driven-GPU-Scheduling-Simulator)
+(at commit `6ea2f70`) into Francis Yeboah Adom's repository. Original contributor
+commits and attribution are preserved. The imported scheduling policies, workload
+generator, benchmark results, dashboard, and tests are the upstream team's work.
 
-The browser engine follows the same workload rules and schedulers: four GPUs,
-16 GB memory per GPU, a queue of up to ten jobs, one generated job per tick, FIFO
-allocation to empty GPUs, and greedy packing in optimized mode. Generated Jobs
-counts actual jobs created. The optimized scheduler is a heuristic, not a trained
-AI model.
+### Run both services together
 
-### Publish
+After installing the backend and frontend dependencies described above, run
+`npm run dev` from the repository root (Node.js 20+). This starts the Python API
+and Next.js dashboard together with seed 42 by default. Set `SIM_SEED` to replay a
+different seed. Open the URL printed by Next.js.
 
-1. In repository **Settings → Pages**, select **GitHub Actions** as the source.
-2. Push changes to `main`. The workflow in `.github/workflows/pages.yml` tests,
-   builds, and deploys `frontend/out` automatically.
-3. Open the deployment URL shown in the workflow's `github-pages` environment.
+Browser requests use `/api` on the dashboard's own origin, and Next.js forwards
+them to the local Python server; visitors never need access to your localhost.
+An explicit `NEXT_PUBLIC_API_BASE_URL` still supports a separately hosted API.
 
-To build the GitHub Pages export locally (Node.js 24):
+### GitHub Pages compatibility
 
-```bash
-cd frontend
-npm ci
-npm test
-NEXT_PUBLIC_BASE_PATH=/ai-gpu-scheduling-simulator npm run build
-```
+This updated dashboard depends on the Python API. Unlike the earlier single-cluster
+browser demo, it cannot run on GitHub Pages alone. The Pages workflow only deploys
+when repository variable `NEXT_PUBLIC_API_BASE_URL` points to a hosted HTTPS API.
+Without it, deployment is skipped so the existing live demo stays available.
 
-For local browser simulation, run `npm run dev` with no API environment variable.
-To use the original Python backend, set `NEXT_PUBLIC_API_BASE_URL` to its reachable
-URL before starting or building the frontend. This value is embedded at build time.
+Benchmark numbers above are upstream's reported results, not a validation of
+production-cluster performance. This review branch has automated correctness
+tests; it does not implement a learned AI scheduler.

@@ -33,10 +33,11 @@ Metrics Engine
 ### 2. Backend (FastAPI)
 
 - Exposes API endpoints:
-  - /state
-  - /start
-  - /reset
-- Runs simulation loop
+  - GET /state: both clusters' GPUs, queues, metrics and history
+  - POST /control: pause/resume, speed, arrival load
+  - POST /step: advance one tick
+  - POST /reset: restart with an optional seed
+- Runs one simulation loop that feeds an identical job stream to a FIFO cluster and an Optimized cluster
 - Applies scheduling algorithms
 
 ---

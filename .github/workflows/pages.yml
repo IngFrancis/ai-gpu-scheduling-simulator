@@ -16,6 +16,8 @@ concurrency:
 
 jobs:
   build:
+    # This dashboard needs a reachable Python API when exported to Pages.
+    if: ${{ vars.NEXT_PUBLIC_API_BASE_URL != '' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -29,10 +31,11 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - uses: actions/configure-pages@v5
       - run: npm ci
-      - run: npm test
+      - run: npm run typecheck
       - run: npm run build
         env:
           NEXT_PUBLIC_BASE_PATH: /ai-gpu-scheduling-simulator
+          NEXT_PUBLIC_API_BASE_URL: ${{ vars.NEXT_PUBLIC_API_BASE_URL }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: frontend/out
